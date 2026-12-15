@@ -77,6 +77,7 @@ fun KidPlanApp(
   var showAddTaskDialog by remember { mutableStateOf(false) }
   var showAddClassDialog by remember { mutableStateOf(false) }
   var showUpdateEmailDialog by remember { mutableStateOf(false) }
+  var showParentVueDialog by remember { mutableStateOf(false) }
   var showAddKidDialog by remember { mutableStateOf(false) }
   var editingKid by remember { mutableStateOf<KidProfile?>(null) }
   var editingScheduleItem by remember { mutableStateOf<ScheduleItem?>(null) }
@@ -246,6 +247,10 @@ fun KidPlanApp(
                 viewModel.clearEmailTestResult()
                 showUpdateEmailDialog = true
               },
+              onOpenParentVueDialog = {
+                viewModel.clearParentVueTestResult()
+                showParentVueDialog = true
+              },
               onOpenAddKidDialog = { showAddKidDialog = true },
               onEditKid = { editingKid = it },
               modifier = Modifier
@@ -330,6 +335,10 @@ fun KidPlanApp(
                 viewModel.clearEmailTestResult()
                 showUpdateEmailDialog = true
               },
+              onOpenParentVueDialog = {
+                viewModel.clearParentVueTestResult()
+                showParentVueDialog = true
+              },
               onOpenAddKidDialog = { showAddKidDialog = true },
               onEditKid = { editingKid = it },
               modifier = Modifier
@@ -404,6 +413,10 @@ fun KidPlanApp(
             onOpenUpdateEmailDialog = {
               viewModel.clearEmailTestResult()
               showUpdateEmailDialog = true
+            },
+            onOpenParentVueDialog = {
+              viewModel.clearParentVueTestResult()
+              showParentVueDialog = true
             },
             onOpenAddKidDialog = { showAddKidDialog = true },
             onEditKid = { editingKid = it },
@@ -507,6 +520,32 @@ fun KidPlanApp(
       onDismiss = { showUpdateEmailDialog = false },
     )
   }
+  if (showParentVueDialog) {
+    val pvCfg = uiState.db.parentVueConfig
+    ParentVueConfigDialog(
+      currentConfig = pvCfg,
+      hasExistingPasswordForCurrentUser = viewModel.hasSavedParentVuePassword(pvCfg.username),
+      isTesting = uiState.isTestingParentVue,
+      testResult = uiState.parentVueTestResult,
+      onTestConnection = viewModel::testParentVueConnection,
+      onSaveAccount = { portalUrl, username, password, autoSync, interval, classes, assignments, calendar, messages ->
+        viewModel.saveParentVueAccount(
+          portalUrl = portalUrl,
+          username = username,
+          password = password,
+          autoSyncEnabled = autoSync,
+          syncIntervalHours = interval,
+          syncClasses = classes,
+          syncAssignments = assignments,
+          syncCalendar = calendar,
+          syncMessages = messages,
+          triggerImmediateSync = true,
+        )
+      },
+      onDisconnect = viewModel::disconnectParentVue,
+      onDismiss = { showParentVueDialog = false },
+    )
+  }
   if (showAddKidDialog) {
     KidProfileEditorDialog(
       onDismiss = { showAddKidDialog = false },
@@ -542,6 +581,7 @@ private fun KidPlanMainContent(
   onEditClass: (WeeklyClass) -> Unit,
   onEditItem: (ScheduleItem) -> Unit,
   onOpenUpdateEmailDialog: () -> Unit,
+  onOpenParentVueDialog: () -> Unit,
   onOpenAddKidDialog: () -> Unit,
   onEditKid: (KidProfile) -> Unit,
   modifier: Modifier = Modifier,
@@ -594,6 +634,8 @@ private fun KidPlanMainContent(
         onDownloadAiModel = viewModel::downloadOnDeviceAiModel,
         onSyncEmailNow = viewModel::syncConfiguredEmailNow,
         onOpenUpdateEmailDialog = onOpenUpdateEmailDialog,
+        onSyncParentVueNow = viewModel::syncParentVueNow,
+        onOpenParentVueDialog = onOpenParentVueDialog,
       )
       KidPlanTab.SETTINGS -> SettingsScreen(
         uiState = uiState,
@@ -607,6 +649,11 @@ private fun KidPlanMainContent(
         onSelectEmailSyncInterval = viewModel::setEmailSyncIntervalHours,
         onSyncEmailNow = viewModel::syncConfiguredEmailNow,
         onOpenUpdateEmailDialog = onOpenUpdateEmailDialog,
+        onToggleParentVueAutoSync = viewModel::setParentVueAutoSyncEnabled,
+        onSelectParentVueSyncInterval = viewModel::setParentVueSyncIntervalHours,
+        onToggleParentVueModules = viewModel::setParentVueModules,
+        onSyncParentVueNow = viewModel::syncParentVueNow,
+        onOpenParentVueDialog = onOpenParentVueDialog,
         onAddSenderFilter = viewModel::addSenderFilter,
         onRemoveSenderFilter = viewModel::removeSenderFilter,
         onAddKid = onOpenAddKidDialog,

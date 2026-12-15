@@ -15,6 +15,7 @@ import com.kidplan.app.model.EmailProviderPreset
 import com.kidplan.app.model.ItemPriority
 import com.kidplan.app.model.KidPlanDatabaseState
 import com.kidplan.app.model.ScheduleItemType
+import com.kidplan.app.parentvue.ParentVueConnectionTestResult
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -58,6 +59,9 @@ data class KidPlanUiState(
   val isSyncingEmail: Boolean = false,
   val isTestingEmail: Boolean = false,
   val emailTestResult: ImapConnectionTestResult? = null,
+  val isSyncingParentVue: Boolean = false,
+  val isTestingParentVue: Boolean = false,
+  val parentVueTestResult: ParentVueConnectionTestResult? = null,
   val isGeneratingBrief: Boolean = false,
   val dailyBrief: DailyAiBriefResult? = null,
   val dailyBriefDate: LocalDate? = null,
@@ -81,6 +85,9 @@ private data class UiControlsState(
   val isSyncingEmail: Boolean = false,
   val isTestingEmail: Boolean = false,
   val emailTestResult: ImapConnectionTestResult? = null,
+  val isSyncingParentVue: Boolean = false,
+  val isTestingParentVue: Boolean = false,
+  val parentVueTestResult: ParentVueConnectionTestResult? = null,
   val isGeneratingBrief: Boolean = false,
   val dailyBrief: DailyAiBriefResult? = null,
   val dailyBriefDate: LocalDate? = null,
@@ -115,6 +122,9 @@ class KidPlanViewModel(
       isSyncingEmail = ctrl.isSyncingEmail,
       isTestingEmail = ctrl.isTestingEmail,
       emailTestResult = ctrl.emailTestResult,
+      isSyncingParentVue = ctrl.isSyncingParentVue,
+      isTestingParentVue = ctrl.isTestingParentVue,
+      parentVueTestResult = ctrl.parentVueTestResult,
       isGeneratingBrief = ctrl.isGeneratingBrief,
       dailyBrief = ctrl.dailyBrief,
       dailyBriefDate = ctrl.dailyBriefDate,
@@ -554,6 +564,141 @@ class KidPlanViewModel(
           it.copy(
             isSyncingEmail = false,
             bannerMessage = "Email sync failed: ${err.localizedMessage ?: "Check IMAP credentials & internet."}",
+          )
+        }
+      }
+    }
+  }
+
+  // --- LCPS ParentVUE Actions ---
+
+  fun hasSavedParentVuePassword(username: String): Boolean {
+    return repository.hasSavedParentVuePassword(username)
+  }
+
+  fun clearParentVueTestResult() {
+    controls.update { it.copy(parentVueTestResult = null) }
+  }
+
+  fun testParentVueConnection(
+    portalUrl: String,
+    username: String,
+    password: String,
+  ) {
+    viewModelScope.launch {
+      controls.update { it.copy(isTestingParentVue = true, parentVueTestResult = null) }
+      val result = repository.testParentVueConnection(portalUrl, username, password)
+      controls.update {
+        it.copy(
+          isTestingParentVue = false,
+          parentVueTestResult = result,
+        )
+      }
+    }
+  }
+
+  fun saveParentVueAccount(
+    portalUrl: String,
+    username: String,
+    password: String,
+    autoSyncEnabled: Boolean,
+    syncIntervalHours: Long,
+    syncClasses: Boolean,
+    syncAssignments: Boolean,
+    syncCalendar: Boolean,
+    syncMessages: Boolean,
+    triggerImmediateSync: Boolean = true,
+  ) {
+    if (username.isBlank()) return
+    viewModelScope.launch {
+      repository.saveParentVueConfig(
+        portalUrl = portalUrl,
+        username = username,
+        password = password,
+        autoSyncEnabled = autoSyncEnabled,
+        syncIntervalHours = syncIntervalHours,
+        syncClasses = syncClasses,
+        syncAssignments = syncAssignments,
+        syncCalendar = syncCalendar,
+        syncMessages = syncMessages,
+      )
+      controls.update {
+        it.copy(
+          parentVueTestResult = null,
+          bannerMessage = "Saved LCPS ParentVUE account (${username.trim()}).",
+        )
+      }
+      if (triggerImmediateSync && (password.isNotBlank() || repository.hasSavedParentVuePassword(username))) {
+        syncParentVueNow()
+      }
+    }
+  }
+
+  fun disconnectParentVue() {
+    viewModelScope.launch {
+      repository.disconnectParentVue()
+      controls.update {
+        it.copy(
+          parentVueTestResult = null,
+          bannerMessage = "LCPS ParentVUE disconnected.",
+        )
+      }
+    }
+  }
+
+  fun setParentVueAutoSyncEnabled(enabled: Boolean) {
+    viewModelScope.launch {
+      repository.setParentVueAutoSyncEnabled(enabled)
+      controls.update {
+        it.copy(
+          bannerMessage = if (enabled) "ParentVUE auto-sync turned ON." else "ParentVUE auto-sync paused.",
+        )
+      }
+    }
+  }
+
+  fun setParentVueSyncIntervalHours(hours: Long) {
+    viewModelScope.launch {
+      repository.setParentVueSyncIntervalHours(hours)
+      controls.update {
+        it.copy(bannerMessage = "ParentVUE sync interval updated to every $hours hour(s).")
+      }
+    }
+  }
+
+  fun setParentVueModules(
+    syncClasses: Boolean,
+    syncAssignments: Boolean,
+    syncCalendar: Boolean,
+    syncMessages: Boolean,
+  ) {
+    viewModelScope.launch {
+      repository.setParentVueModules(
+        syncClasses = syncClasses,
+        syncAssignments = syncAssignments,
+        syncCalendar = syncCalendar,
+        syncMessages = syncMessages,
+      )
+    }
+  }
+
+  fun syncParentVueNow() {
+    viewModelScope.launch {
+      controls.update { it.copy(isSyncingParentVue = true) }
+      runCatching {
+        repository.syncParentVueNow()
+      }.onSuccess { summary ->
+        controls.update {
+          it.copy(
+            isSyncingParentVue = false,
+            bannerMessage = summary.statusMessage,
+          )
+        }
+      }.onFailure { err ->
+        controls.update {
+          it.copy(
+            isSyncingParentVue = false,
+            bannerMessage = "ParentVUE sync failed: ${err.localizedMessage ?: "Check ParentVUE credentials & internet."}",
           )
         }
       }

@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.Button
@@ -52,6 +53,7 @@ import com.kidplan.app.ai.OnDeviceAiState
 import com.kidplan.app.ai.OnDeviceAiStatus
 import com.kidplan.app.model.EmailSyncConfig
 import com.kidplan.app.model.KidProfile
+import com.kidplan.app.model.ParentVueSyncConfig
 import com.kidplan.app.model.SyncedEmailRecord
 import com.kidplan.app.ui.KidPlanUiState
 import com.kidplan.app.ui.theme.AdaptiveLayoutSpec
@@ -71,6 +73,8 @@ fun AiInboxScreen(
   onDownloadAiModel: () -> Unit,
   onSyncEmailNow: () -> Unit,
   onOpenUpdateEmailDialog: () -> Unit,
+  onSyncParentVueNow: () -> Unit,
+  onOpenParentVueDialog: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val kidsById = remember(uiState.db.kids) { uiState.db.kids.associateBy { it.id } }
@@ -98,6 +102,14 @@ fun AiInboxScreen(
             isSyncing = uiState.isSyncingEmail,
             onSyncNow = onSyncEmailNow,
             onUpdateEmail = onOpenUpdateEmailDialog,
+          )
+        }
+        item {
+          ParentVueQuickCard(
+            config = uiState.db.parentVueConfig,
+            isSyncing = uiState.isSyncingParentVue,
+            onSyncNow = onSyncParentVueNow,
+            onConfigure = onOpenParentVueDialog,
           )
         }
         item {
@@ -164,6 +176,14 @@ fun AiInboxScreen(
           )
         }
         item {
+          ParentVueQuickCard(
+            config = uiState.db.parentVueConfig,
+            isSyncing = uiState.isSyncingParentVue,
+            onSyncNow = onSyncParentVueNow,
+            onConfigure = onOpenParentVueDialog,
+          )
+        }
+        item {
           OnDeviceAiHeroCard(
             aiState = uiState.onDeviceAiState,
             lastStatusNote = uiState.db.aiConfig.lastAiStatusNote,
@@ -189,6 +209,92 @@ fun AiInboxScreen(
         items(uiState.db.syncedEmails, key = { it.id }) { record ->
           ParsedUpdateCard(record = record, kidsById = kidsById)
         }
+      }
+    }
+  }
+}
+
+@Composable
+private fun ParentVueQuickCard(
+  config: ParentVueSyncConfig,
+  isSyncing: Boolean,
+  onSyncNow: () -> Unit,
+  onConfigure: () -> Unit,
+) {
+  Card(
+    modifier = Modifier.fillMaxWidth(),
+    shape = RoundedCornerShape(18.dp),
+    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
+  ) {
+    Column(modifier = Modifier.padding(14.dp)) {
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        Surface(
+          shape = RoundedCornerShape(10.dp),
+          color = if (config.isConfigured) BadgeBreakBg else MaterialTheme.colorScheme.primaryContainer,
+        ) {
+          Icon(
+            imageVector = Icons.Default.School,
+            contentDescription = null,
+            tint = if (config.isConfigured) BadgeBreakFg else MaterialTheme.colorScheme.onPrimaryContainer,
+            modifier = Modifier.padding(8.dp).size(18.dp),
+          )
+        }
+        Column(modifier = Modifier.weight(1f)) {
+          Text(
+            text = "LCPS ParentVUE",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+          )
+          Text(
+            text = if (config.isConfigured) {
+              "${config.username} • ${if (config.autoSyncEnabled) "Auto every ${config.syncIntervalHours}h" else "Manual"}"
+            } else {
+              "Connect portal.lcps.org for classes, grades & calendar"
+            },
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+        if (config.isConfigured) {
+          Button(
+            onClick = onSyncNow,
+            enabled = !isSyncing,
+          ) {
+            if (isSyncing) {
+              CircularProgressIndicator(
+                modifier = Modifier.size(14.dp),
+                strokeWidth = 2.dp,
+                color = MaterialTheme.colorScheme.onPrimary,
+              )
+            } else {
+              Icon(
+                imageVector = Icons.Default.Sync,
+                contentDescription = null,
+                modifier = Modifier.size(15.dp),
+              )
+            }
+            Spacer(modifier = Modifier.width(5.dp))
+            Text(if (isSyncing) "Syncing" else "Sync")
+          }
+        } else {
+          OutlinedButton(onClick = onConfigure) {
+            Text("Connect")
+          }
+        }
+      }
+      if (config.isConfigured && config.lastSyncStatus.isNotBlank()) {
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+          text = config.lastSyncStatus,
+          style = MaterialTheme.typography.labelSmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          maxLines = 2,
+          overflow = TextOverflow.Ellipsis,
+        )
       }
     }
   }

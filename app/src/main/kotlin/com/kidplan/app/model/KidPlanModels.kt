@@ -14,6 +14,7 @@ data class KidProfile(
   val avatarEmoji: String,
   val accentColorHex: Long,
   val starsEarned: Int = 0,
+  val parentVueChildIntId: String? = null,
 )
 
 @Serializable
@@ -191,6 +192,28 @@ data class EmailSyncConfig(
 }
 
 @Serializable
+data class ParentVueSyncConfig(
+  val portalUrl: String = DEFAULT_LCPS_PORTAL_URL,
+  val username: String = "",
+  val autoSyncEnabled: Boolean = true,
+  val syncIntervalHours: Long = 6L,
+  val syncClasses: Boolean = true,
+  val syncAssignments: Boolean = true,
+  val syncCalendar: Boolean = true,
+  val syncMessages: Boolean = true,
+  val lastSyncEpochMs: Long = 0L,
+  val lastSyncStatus: String = "Connect LCPS ParentVUE (portal.lcps.org) to auto-sync kids, classes, assignments, calendar, and teacher messages.",
+  val linkedChildrenSummary: List<String> = emptyList(),
+) {
+  val isConfigured: Boolean
+    get() = username.isNotBlank() && portalUrl.isNotBlank()
+
+  companion object {
+    const val DEFAULT_LCPS_PORTAL_URL = "https://portal.lcps.org"
+  }
+}
+
+@Serializable
 data class KidPlanDatabaseState(
   val kids: List<KidProfile> = emptyList(),
   val weeklyClasses: List<WeeklyClass> = emptyList(),
@@ -198,5 +221,6 @@ data class KidPlanDatabaseState(
   val syncedEmails: List<SyncedEmailRecord> = emptyList(),
   val aiConfig: OnDeviceAiConfig = OnDeviceAiConfig(),
   val emailSyncConfig: EmailSyncConfig = EmailSyncConfig(),
+  val parentVueConfig: ParentVueSyncConfig = ParentVueSyncConfig(),
   val notificationSettings: NotificationSettings = NotificationSettings(),
 )

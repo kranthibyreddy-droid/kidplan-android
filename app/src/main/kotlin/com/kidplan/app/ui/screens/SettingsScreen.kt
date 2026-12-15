@@ -74,6 +74,7 @@ import com.kidplan.app.data.LcpsCalendar
 import com.kidplan.app.model.EmailSyncConfig
 import com.kidplan.app.model.KidProfile
 import com.kidplan.app.model.NotificationSettings
+import com.kidplan.app.model.ParentVueSyncConfig
 import com.kidplan.app.notifications.ClassReminderCalculator
 import com.kidplan.app.notifications.ClassReminderScheduler
 import com.kidplan.app.notifications.ScheduledClassReminder
@@ -102,6 +103,11 @@ fun SettingsScreen(
   onSelectEmailSyncInterval: (Long) -> Unit,
   onSyncEmailNow: () -> Unit,
   onOpenUpdateEmailDialog: () -> Unit,
+  onToggleParentVueAutoSync: (Boolean) -> Unit,
+  onSelectParentVueSyncInterval: (Long) -> Unit,
+  onToggleParentVueModules: (classes: Boolean, assignments: Boolean, calendar: Boolean, messages: Boolean) -> Unit,
+  onSyncParentVueNow: () -> Unit,
+  onOpenParentVueDialog: () -> Unit,
   onAddSenderFilter: (String) -> Unit,
   onRemoveSenderFilter: (String) -> Unit,
   onAddKid: () -> Unit,
@@ -193,6 +199,17 @@ fun SettingsScreen(
             onToggleSkipSchoolOnHolidays = onToggleSkipSchoolOnHolidays,
             onOpenSystemSettings = onOpenSystemNotificationSettings,
             onSendTestNotification = onSendTestNotification,
+          )
+        }
+        item {
+          ParentVueSettingsCard(
+            config = uiState.db.parentVueConfig,
+            isSyncing = uiState.isSyncingParentVue,
+            onToggleAutoSync = onToggleParentVueAutoSync,
+            onSelectIntervalHours = onSelectParentVueSyncInterval,
+            onToggleModules = onToggleParentVueModules,
+            onSyncNow = onSyncParentVueNow,
+            onConfigure = onOpenParentVueDialog,
           )
         }
         item {
@@ -346,6 +363,17 @@ fun SettingsScreen(
         }
 
         item {
+          ParentVueSettingsCard(
+            config = uiState.db.parentVueConfig,
+            isSyncing = uiState.isSyncingParentVue,
+            onToggleAutoSync = onToggleParentVueAutoSync,
+            onSelectIntervalHours = onSelectParentVueSyncInterval,
+            onToggleModules = onToggleParentVueModules,
+            onSyncNow = onSyncParentVueNow,
+            onConfigure = onOpenParentVueDialog,
+          )
+        }
+        item {
           EmailAutoSyncSettingsCard(
             emailConfig = uiState.db.emailSyncConfig,
             trackedSenders = uiState.db.aiConfig.trackedSenders,
@@ -376,6 +404,238 @@ fun SettingsScreen(
             onDeleteKid = onDeleteKid,
             onLoadSampleData = onLoadSampleData,
           )
+        }
+      }
+    }
+  }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ParentVueSettingsCard(
+  config: ParentVueSyncConfig,
+  isSyncing: Boolean,
+  onToggleAutoSync: (Boolean) -> Unit,
+  onSelectIntervalHours: (Long) -> Unit,
+  onToggleModules: (classes: Boolean, assignments: Boolean, calendar: Boolean, messages: Boolean) -> Unit,
+  onSyncNow: () -> Unit,
+  onConfigure: () -> Unit,
+) {
+  val intervals = listOf(2L to "2h", 6L to "6h", 12L to "12h", 24L to "24h")
+
+  Card(
+    modifier = Modifier.fillMaxWidth(),
+    shape = RoundedCornerShape(18.dp),
+    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
+  ) {
+    Column(modifier = Modifier.padding(16.dp)) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+      ) {
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(10.dp),
+          modifier = Modifier.weight(1f),
+        ) {
+          Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = if (config.isConfigured) BadgeBreakBg else MaterialTheme.colorScheme.primaryContainer,
+          ) {
+            Icon(
+              imageVector = Icons.Default.School,
+              contentDescription = null,
+              tint = if (config.isConfigured) BadgeBreakFg else MaterialTheme.colorScheme.onPrimaryContainer,
+              modifier = Modifier.padding(10.dp),
+            )
+          }
+          Column {
+            Text(
+              text = "LCPS ParentVUE Sync",
+              style = MaterialTheme.typography.titleMedium,
+              fontWeight = FontWeight.Bold,
+            )
+            Text(
+              text = if (config.isConfigured) "${config.username} • ${config.portalUrl.removePrefix("https://")}" else "portal.lcps.org (Not connected)",
+              style = MaterialTheme.typography.bodySmall,
+              color = if (config.isConfigured) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+              fontWeight = FontWeight.SemiBold,
+            )
+          }
+        }
+        Surface(
+          shape = RoundedCornerShape(10.dp),
+          color = if (config.isConfigured && config.autoSyncEnabled) BadgeBreakBg else MaterialTheme.colorScheme.surfaceVariant,
+        ) {
+          Text(
+            text = when {
+              !config.isConfigured -> "NOT SET"
+              config.autoSyncEnabled -> "AUTO"
+              else -> "MANUAL"
+            },
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = if (config.isConfigured && config.autoSyncEnabled) BadgeBreakFg else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+          )
+        }
+      }
+
+      Spacer(modifier = Modifier.height(8.dp))
+      Text(
+        text = config.lastSyncStatus,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+
+      if (config.linkedChildrenSummary.isNotEmpty()) {
+        Spacer(modifier = Modifier.height(8.dp))
+        FlowRow(
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+          verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+          config.linkedChildrenSummary.forEach { summary ->
+            Surface(
+              shape = RoundedCornerShape(8.dp),
+              color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+            ) {
+              Text(
+                text = summary,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+              )
+            }
+          }
+        }
+      }
+
+      Spacer(modifier = Modifier.height(12.dp))
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        if (config.isConfigured) {
+          Button(
+            onClick = onSyncNow,
+            enabled = !isSyncing,
+            modifier = Modifier.weight(1f),
+          ) {
+            if (isSyncing) {
+              CircularProgressIndicator(
+                modifier = Modifier.size(15.dp),
+                strokeWidth = 2.dp,
+                color = MaterialTheme.colorScheme.onPrimary,
+              )
+            } else {
+              Icon(
+                imageVector = Icons.Default.Sync,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+              )
+            }
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(if (isSyncing) "Syncing..." else "Sync Now")
+          }
+        }
+        OutlinedButton(
+          onClick = onConfigure,
+          enabled = !isSyncing,
+          modifier = Modifier.weight(1f),
+        ) {
+          Icon(
+            imageVector = Icons.Default.Edit,
+            contentDescription = null,
+            modifier = Modifier.size(16.dp),
+          )
+          Spacer(modifier = Modifier.width(6.dp))
+          Text(if (config.isConfigured) "Update Login" else "Connect ParentVUE")
+        }
+      }
+
+      if (config.isConfigured) {
+        Spacer(modifier = Modifier.height(12.dp))
+        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Text(
+          text = "Synced ParentVUE Modules",
+          style = MaterialTheme.typography.labelLarge,
+          fontWeight = FontWeight.SemiBold,
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        FlowRow(
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+          verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+          FilterChip(
+            selected = config.syncClasses,
+            onClick = {
+              onToggleModules(!config.syncClasses, config.syncAssignments, config.syncCalendar, config.syncMessages)
+            },
+            label = { Text("Classes") },
+          )
+          FilterChip(
+            selected = config.syncAssignments,
+            onClick = {
+              onToggleModules(config.syncClasses, !config.syncAssignments, config.syncCalendar, config.syncMessages)
+            },
+            label = { Text("Assignments") },
+          )
+          FilterChip(
+            selected = config.syncCalendar,
+            onClick = {
+              onToggleModules(config.syncClasses, config.syncAssignments, !config.syncCalendar, config.syncMessages)
+            },
+            label = { Text("Calendar") },
+          )
+          FilterChip(
+            selected = config.syncMessages,
+            onClick = {
+              onToggleModules(config.syncClasses, config.syncAssignments, config.syncCalendar, !config.syncMessages)
+            },
+            label = { Text("Messages") },
+          )
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+          Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(
+              text = "Background Auto-Sync",
+              style = MaterialTheme.typography.labelLarge,
+              fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+              text = "Refreshes LCPS ParentVUE every ${config.syncIntervalHours} hr(s) directly on-device.",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+          Switch(
+            checked = config.autoSyncEnabled,
+            onCheckedChange = onToggleAutoSync,
+          )
+        }
+
+        if (config.autoSyncEnabled) {
+          Spacer(modifier = Modifier.height(8.dp))
+          FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            intervals.forEach { (hours, label) ->
+              FilterChip(
+                selected = config.syncIntervalHours == hours,
+                onClick = { onSelectIntervalHours(hours) },
+                label = { Text("Every $label") },
+              )
+            }
+          }
         }
       }
     }
